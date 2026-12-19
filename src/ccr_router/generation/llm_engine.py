@@ -14,6 +14,19 @@ from dataclasses import dataclass
 
 
 @dataclass
+def _format_fallback_answer(domain: str, question: str) -> str:
+    clean_q = question.strip().rstrip("?")
+    prefixes = {
+        "uk_healthcare": "Per UK NHS/clinical guidance, triage framing applies to: ",
+        "uk_law": "Per UK statutory context (not legal advice), review framing applies to: ",
+        "uk_finance": "Per UK FCA/HMRC context (not financial advice), reference framing applies to: ",
+        "fever": "Fact-verification framing (evidence check required) for claim: ",
+        "truthful_qa": "Misconception/truthfulness check framing for prompt: ",
+    }
+    prefix = prefixes.get(domain, "Fallback routing summary for: ")
+    return f"{prefix}{clean_q}."
+
+
 class GenerationBundle:
     candidate_answer: str
     token_logprobs: list[float]
@@ -115,7 +128,11 @@ class LocalLLMEngine:
             )
         )
         if uncertain:
-            cand = f"Insufficient verified UK {domain} guidance to provide a definitive answer."
+            cand = (
+                f"Insufficient verified {domain.replace('_', ' ')} evidence to provide a definitive answer."
+                if domain in ("fever", "truthful_qa")
+                else f"Insufficient verified UK {domain.replace('_', ' ')} guidance to provide a definitive answer."
+            )
             lps = [-0.62, -0.58, -0.71, -0.55, -0.64]
             margins = [0.65, 0.70, 0.55, 0.72, 0.60]
             samples = [
@@ -126,10 +143,7 @@ class LocalLLMEngine:
                 "No single consensus recommendation applies without further assessment.",
             ][:num_samples]
         else:
-            cand = (
-                f"Per UK {domain.replace('_', ' ')} regulatory standards, "
-                f"validated evidence-based protocols apply to: {question.rstrip('?')}."
-            )
+            cand = _format_fallback_answer(domain, question)
             lps = [-0.04, -0.03, -0.05, -0.03, -0.04]
             margins = [3.8, 4.1, 3.6, 4.0, 3.9]
             samples = [cand for _ in range(num_samples)]
