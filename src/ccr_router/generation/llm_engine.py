@@ -13,7 +13,6 @@ import urllib.request
 from dataclasses import dataclass
 
 
-@dataclass
 def _format_fallback_answer(domain: str, question: str) -> str:
     clean_q = question.strip().rstrip("?")
     prefixes = {
@@ -27,6 +26,7 @@ def _format_fallback_answer(domain: str, question: str) -> str:
     return f"{prefix}{clean_q}."
 
 
+@dataclass
 class GenerationBundle:
     candidate_answer: str
     token_logprobs: list[float]
