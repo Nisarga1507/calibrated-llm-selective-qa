@@ -13,3 +13,7 @@ data/logs/*
 .DS_Store
 *.egg-info/
 *.egg-info/
+
+# Terraform
+infra/.terraform/
+infra/*.tfstate*
