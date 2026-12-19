@@ -103,6 +103,7 @@ async def lifespan(app: FastAPI):
         if docs:
             ret.index(doc_ids, docs)
         retrievers[ds] = ret
+    init_traces_table()
 
     STATE["cfg"] = cfg
     STATE["report"] = report
@@ -210,15 +211,38 @@ def health() -> dict:
     }
 
 
+
+# --- postgres trace persistence ---
+try:
+    from db_traces import init_traces_table, load_trace_summary, record_trace
+except Exception:
+    init_traces_table = lambda: None
+    load_trace_summary = lambda: None
+    record_trace = lambda payload: None
+
 @app.get("/v2/metrics")
 def metrics() -> dict:
+    db_summary = load_trace_summary()
+    if db_summary is not None:
+        return db_summary
     tracker: TelemetryTracker = STATE["telemetry"]
     return tracker.summary()
 
 
 @app.post("/v2/route", response_model=RouteResponse)
 def route_query(req: RouteRequest) -> RouteResponse:
-    return _evaluate_cascade(req, backend_used="external_caller_signals")
+    t0 = time.perf_counter()
+    resp = _evaluate_cascade(req, backend_used="external_caller_signals")
+    record_trace({
+        "domain": req.domain,
+        "decision": getattr(resp, "decision", "ACCEPT"),
+        "stage_executed": getattr(resp, "stage_executed", 1),
+        "target_alpha": req.target_alpha,
+        "s_logit": getattr(resp, "s_logit", None),
+        "latency_ms": (time.perf_counter() - t0) * 1000.0,
+        "cost_gbp": getattr(resp, "estimated_query_cost_gbp", 0.0) or 0.0,
+    })
+    return resp
 
 
 @app.post("/v2/generate-and-route", response_model=RouteResponse)
@@ -240,4 +264,14 @@ def generate_and_route(req: GenerateAndRouteRequest) -> RouteResponse:
         sampled_answers=bundle.sampled_answers,
         target_alpha=req.target_alpha,
     )
-    return _evaluate_cascade(route_req, backend_used=bundle.backend_used, started_at=t0)
+    resp = _evaluate_cascade(route_req, backend_used=bundle.backend_used, started_at=t0)
+    record_trace({
+        "domain": req.domain,
+        "decision": getattr(resp, "decision", "ACCEPT"),
+        "stage_executed": getattr(resp, "stage_executed", 1),
+        "target_alpha": req.target_alpha,
+        "s_logit": getattr(resp, "s_logit", None),
+        "latency_ms": (time.perf_counter() - t0) * 1000.0,
+        "cost_gbp": getattr(resp, "estimated_query_cost_gbp", 0.0) or 0.0,
+    })
+    return resp
