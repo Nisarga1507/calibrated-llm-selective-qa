@@ -75,7 +75,10 @@ For each query $x$, 3S-CCR extracts three complementary confidence signals norma
 \begin{definition}[Internal Token Confidence $S_{\text{logit}}$]
 Given generated tokens $y_{1:T}$ with log-probabilities $\log p_\theta(y_t \mid x, y_{<t})$ and top-1 vs.\ top-2 logit margins $m_t = z_{t,(1)} - z_{t,(2)}$, we compute:
 \begin{equation}
-    S_{\text{logit}}(x) = \sigma\!\left(w_1 \frac{1}{T}\sum_{t=1}^{T} \log p_\theta(y_t \mid x, y_{<t}) + w_2 \frac{1}{T}\sum_{t=1}^{T} m_t + b\right),
+    \begin{aligned}
+    S_{\text{logit}}(x) = \sigma\!\Big(&w_1 \frac{1}{T}\sum_{t=1}^{T} \log p_\theta(y_t \mid x, y_{<t}) \\
+    &+ w_2 \frac{1}{T}\sum_{t=1}^{T} m_t + b\Big),
+    \end{aligned}
 \end{equation}
 where $\sigma(\cdot)$ is the logistic sigmoid and $(w_1, w_2, b)$ are fitted via L2-regularized logistic regression on the disjoint training split.
 \end{definition}
@@ -128,14 +131,14 @@ To avoid paying Stage-2 sampling and retrieval overhead on routine queries, 3S-C
 \subsection{LTT Conformal Risk Control \& Sample Complexity}
 Let $\mathcal{D}_{\text{cal}} = \{(x_i, y_i)\}_{i=1}^{n_{\text{cal}}}$ be a calibration split strictly disjoint from model and meta-learner training. For any candidate threshold $\tau \in \mathcal{T}$, let $n_{\text{acc}}(\tau) = \sum_{i=1}^{n_{\text{cal}}} \mathbb{I}[U(x_i) \ge \tau]$ denote accepted calibration queries and $k_{\text{err}}(\tau) = \sum_{i=1}^{n_{\text{cal}}} \mathbb{I}[U(x_i) \ge \tau \land \ell(\hat{y}_{1,i}, y_i) = 1]$ denote accepted errors. Using the exact binomial tail inversion (Clopper--Pearson upper confidence bound \cite{clopper1934use} at per-threshold level $\delta$, or Bonferroni-adjusted $\delta/|\mathcal{T}|$ for family-wise LTT control across candidate thresholds), we define:
 \begin{equation}
-    \mathrm{UCB}_{\mathrm{CP}}\big(k_{\text{err}}, n_{\text{acc}}, \delta\big) =
+    \mathrm{UCB}_{\mathrm{CP}}(k_{\text{err}}, n_{\text{acc}}, \delta) =
     \begin{cases}
         1.0, & n_{\text{acc}} = 0,\\
         1 - \delta^{1/n_{\text{acc}}}, & k_{\text{err}} = 0,\; n_{\text{acc}} > 0,\\
-        \mathrm{Beta}^{-1}\!\left(1-\delta;\, k_{\text{err}}+1,\, n_{\text{acc}}-k_{\text{err}}\right), & \text{otherwise},
+        Q_{\delta}, & \text{otherwise},
     \end{cases}
 \end{equation}
-where the last branch is a conservative Beta-quantile upper bound (with exact Clopper--Pearson inversion using $k_{\text{err}}$ and $n_{\text{acc}}-k_{\text{err}}+1$ for strict tail matching).
+where $Q_{\delta} = \mathrm{Beta}^{-1}(1-\delta; k_{\text{err}}+1, n_{\text{acc}}-k_{\text{err}})$ is a conservative Beta-quantile upper bound (with exact Clopper--Pearson inversion using $k_{\text{err}}$ and $n_{\text{acc}}-k_{\text{err}}+1$ for strict tail matching).
 
 \begin{theorem}[Finite-Sample Selective Risk Control]
 Under exchangeability of $\mathcal{D}_{\text{cal}}$ and test query $(x_{\text{test}}, y_{\text{test}})$, selecting $\hat{\tau}_{\text{accept}} = \min \{\tau \in \mathcal{T} : \mathrm{UCB}_{\mathrm{CP}}(k_{\text{err}}(\tau), n_{\text{acc}}(\tau), \delta_{\text{eff}}) \le \alpha\}$ (with $\hat{\tau}_{\text{accept}} = +\infty$ if the set is empty) under family-wise significance $\delta_{\text{eff}} = \delta / |\mathcal{T}|$ guarantees:
@@ -167,7 +170,7 @@ Expected operational cost per query in GBP is modeled as:
 \begin{equation}
     \mathbb{E}[\text{Cost}] = c_{\text{compute}} + (1 - \mathrm{Cov})\,c_{\text{review}} + \mathrm{Cov}\cdot R(\pi)\cdot c_{\text{hallucination}},
 \end{equation}
-where $c_{\text{stage1}} = \textsterling 0.002$, $c_{\text{stage2}} = \textsterling 0.018$, specialist human review $c_{\text{review}} = \textsterling 18.50$, and unmitigated regulatory hallucination liability $c_{\text{hallucination}} = \textsterling 500.00$.
+where $c_{\text{stage1}} = \text{\textsterling 0.002}$, $c_{\text{stage2}} = \text{\textsterling 0.018}$, specialist human review $c_{\text{review}} = \text{\textsterling 18.50}$, and unmitigated regulatory hallucination liability $c_{\text{hallucination}} = \text{\textsterling 500.00}$.
 
 \begin{table*}[t]
 \centering
@@ -203,14 +206,14 @@ Table \ref{tab:ablation} isolates the contribution of each uncertainty signal. A
 \centering
 \caption{Mean 4-way signal ablation across all five benchmarks.}
 \label{tab:ablation}
-\begin{tabular}{lcc}
+\setlength{\tabcolsep}{4pt}\begin{tabular}{lcc}
 \toprule
 \textbf{Signal Variant} & \textbf{Mean AUROC $\uparrow$} & \textbf{Mean AURC $\downarrow$} \\
 \midrule
 Stage 1 Only ($S_{\text{logit}}$) & 0.861 & 0.0498 \\
 $S_{\text{logit}} + S_{\text{sem}}$ & 0.884 & 0.0412 \\
 $S_{\text{logit}} + S_{\text{ret}}$ & 0.889 & 0.0395 \\
-\textbf{Full 3S-CCR ($S_{\text{logit}} + S_{\text{sem}} + S_{\text{ret}}$)} & \textbf{0.897} & \textbf{0.0365} \\
+\textbf{3S-CCR ($S_{\text{logit}}+S_{\text{sem}}+S_{\text{ret}}$)} & \textbf{0.897} & \textbf{0.0365} \\
 \bottomrule
 \end{tabular}
 \end{table}
